@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+
+<html lang="de">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>ECOCITY – City Simulation</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial;background:#101923;color:#f5fff8}
+header{height:65px;background:#12352f;display:flex;align-items:center;justify-content:space-between;padding:0 20px;gap:10px}
+.logo{font-size:23px;font-weight:bold;color:#7cffad;text-shadow:0 0 14px #37d87955}
+button{cursor:pointer;border:0;border-radius:7px;padding:11px;font-weight:bold}
+nav{display:flex;gap:8px}
+nav button{background:#24564b;color:#f4fff8}
+nav button.active{background:#48ed91;color:#092b1b}
+nav button:disabled{opacity:.42;cursor:not-allowed;background:#344b46;color:#aab8b2}
+.money{color:#83ffb2;font-weight:bold}
+.page{display:none}.page.active{display:block}
+#game{display:flex;height:calc(100vh - 65px);min-height:550px}
+#city{flex:1;position:relative;min-width:0;background:linear-gradient(145deg,#9bc8d8,#d4e4cb)}
+#city canvas{display:block}
+.hint{position:absolute;top:14px;left:14px;background:#103b32ed;padding:12px;border-radius:8px;font-size:13px;pointer-events:none}
+#side{width:330px;flex-shrink:0;background:#12352f;padding:17px;overflow-y:auto}
+.panel{background:#1b493d;padding:15px;border-radius:10px;margin-bottom:13px}
+.panel h3{margin-bottom:10px}
+.muted{font-size:13px;color:#d0e9dc;line-height:1.5}
+.stat{display:flex;justify-content:space-between;margin-top:9px;font-size:13px}
+#selection{color:#83ffb2;font-size:19px;font-weight:bold;margin-bottom:8px}
+.option{background:#24584a;border:1px solid #438d69;padding:11px;border-radius:8px;margin-top:9px}
+.option h4{margin-bottom:6px}
+.option p{font-size:12px;color:#d5eee0;line-height:1.4;margin-bottom:7px}
+.option button{width:100%;background:#48ed91;color:#092b1b;margin-top:3px}
+.option.bad button{background:#d39a55;color:#281b0d}
+.option button:disabled{background:#586966;color:#d0d7d4;cursor:default}
+.option.drag{cursor:grab;border-color:#70c99a}
+.option.drag:active{cursor:grabbing}
+#feedback{font-size:12px;color:#85e7ad;line-height:1.5;margin-top:10px}
+.action{width:100%;background:#48ed91;margin-top:10px;color:#10271c;padding:13px}
+#evaluation{min-height:calc(100vh - 65px);padding:30px;background:#101923}
+.heading{text-align:center;margin:15px 0 30px}
+.heading h1{color:#83ffb2;font-size:32px}
+.heading p{color:#aabfba;margin-top:10px}
+.grid{max-width:1000px;margin:auto;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.result{background:#174437;border:1px solid #3e936b;border-radius:12px;padding:23px}
+.result h2{margin-bottom:14px}
+.number{font-size:45px;color:#83ffb2;font-weight:bold}
+.bar{height:12px;background:#3c5150;border-radius:20px;margin:14px 0;overflow:hidden}
+.bar div{height:100%;background:#48ed91;transition:width .5s}
+.details{max-width:1000px;margin:20px auto;background:#174437;padding:22px;border-radius:12px;line-height:1.8}
+.detail{display:flex;justify-content:space-between;border-bottom:1px solid #40544f;padding:9px 0;gap:12px}
+.back{display:block;margin:20px auto;background:#48ed91;padding:14px 25px}
+@media(max-width:850px){
+ #game{height:auto;flex-direction:column}
+ #city{height:55vh;min-height:350px;flex:none}
+ #side{width:100%}
+ .grid{grid-template-columns:1fr}
+ header{padding:0 9px}
+ .logo{font-size:17px}
+ nav button{font-size:11px;padding:8px}
+}
+/* Drag and Drop -> Funktionalität auf Ipad und PC */
+.option.drag {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.option.drag:active {
+    cursor: grabbing;
+}
+
+.drag-preview {
+    position: fixed;
+    z-index: 99999;
+    pointer-events: none;
+    opacity: 0.9;
+    background: #24584a;
+    color: white;
+    padding: 12px;
+    border-radius: 10px;
+    border: 2px solid #48ed91;
+}
+#city canvas {
+    touch-action: none;
+}
+
+#side {
+    -webkit-overflow-scrolling: touch;
+}
+
+
+/* Interaktive Maßnahmen-Navigation */
+.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#b1e8ca;font-weight:800;margin-bottom:10px}
+.measure-hub-grid .info-card{position:relative;min-height:180px;cursor:pointer;background:linear-gradient(145deg,#174437,#12342f);box-shadow:0 8px 24px #0002}
+.measure-hub-grid .info-card h2{font-size:20px}
+.measure-hub-grid .info-card .card-link{display:inline-block;margin-top:12px;color:#83ffb2;font-size:13px;font-weight:800}
+.measure-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.measure-card{display:block;width:100%;text-align:left;background:linear-gradient(145deg,#183d36,#142d2a);border:1px solid #3e765e;border-radius:13px;padding:17px;color:#f5fff8;cursor:default}
+.measure-card-top{display:flex;align-items:center;gap:12px;min-height:34px}
+.measure-card-top strong{flex:1;font-size:15px;line-height:1.45}
+.measure-number{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;background:#28614d;color:#a8ffcb;font-size:12px;font-weight:800}
+.expand-icon{display:none}
+.measure-detail{display:block;margin:14px 0 2px 46px;padding-top:12px;border-top:1px solid #3e765e;color:#d7eee0;font-size:14px;line-height:1.65}
+@media(max-width:650px){.measure-list{grid-template-columns:1fr}.measure-card{padding:15px}.measure-detail{margin-left:0}}
+
+/* EU-WISSENSBEREICH */
+.info-page{min-height:calc(100vh - 65px);padding:30px 20px 50px;background:#101923}
+.info-wrap{max-width:1050px;margin:0 auto}
+.info-hero{background:linear-gradient(135deg,#174437,#12352f);border:1px solid #3e936b;border-radius:16px;padding:28px;margin:12px 0 24px}
+.info-hero h1{font-size:clamp(25px,4vw,36px);color:#83ffb2;margin-bottom:10px}
+.info-hero p{color:#d0e9dc;line-height:1.7;max-width:800px}
+.info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.info-card{background:#174437;border:1px solid #3e936b;border-radius:13px;padding:20px;color:#f5fff8;text-align:left;min-height:155px;transition:transform .15s,border-color .15s}
+.info-card:hover{transform:translateY(-2px);border-color:#83ffb2}
+.info-card .emoji{font-size:30px;margin-bottom:10px}
+.info-card h2{font-size:19px;margin-bottom:8px;color:#83ffb2}
+.info-card p{font-size:13px;color:#d0e9dc;line-height:1.5}
+.info-content{background:#174437;border:1px solid #3e936b;border-radius:13px;padding:24px;line-height:1.75;margin:18px 0}
+.info-content h2{color:#83ffb2;margin:20px 0 8px;font-size:21px}
+.info-content h2:first-child{margin-top:0}
+.info-content ul{padding-left:22px;margin:8px 0 14px}
+.info-content li{margin:6px 0;color:#e3f2e9}
+.info-callout{background:#24584a;border-left:4px solid #48ed91;padding:15px 17px;border-radius:8px;margin:18px 0;color:#eafff1}
+.info-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.info-actions button{background:#48ed91;color:#092b1b;padding:12px 17px}
+.info-actions button.secondary{background:#24564b;color:#f4fff8}
+@media(max-width:650px){.info-grid{grid-template-columns:1fr}.info-page{padding:20px 12px 35px}.info-hero{padding:21px}.info-content{padding:18px}}
+
+
+/* Maßnahmen: schlichte Textliste statt Karten */
+.measure-list{
+  display:block;
+  margin:22px 0 8px;
+  padding:0;
+  border-top:1px solid #31584c;
+}
+.measure-item{
+  display:block;
+  margin:0;
+  padding:15px 4px;
+  color:#e3f2e9;
+  font-size:15px;
+  line-height:1.7;
+  border-bottom:1px solid #31584c;
+}
+.measure-item strong{
+  color:#83ffb2;
+  font-weight:750;
+}
+.measure-item .measure-number{
+  display:inline-block;
+  min-width:38px;
+  margin-right:5px;
+  color:#83ffb2;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+}
+.measure-card,.measure-card-top,.measure-detail{all:unset}
+.measure-card{display:block}
+.measure-card-top{display:inline}
+.measure-detail{display:inline}
+
+/* Übersichtliche Navigation zu den beiden Wissensbereichen */
+.evaluation-info-nav{
+  margin:28px 0 20px;
+  padding:22px;
+  border:1px solid #315c4d;
+  border-radius:16px;
+  background:linear-gradient(145deg,#142c2b,#17232d);
+}
+.evaluation-info-intro h2{
+  margin:0 0 6px;
+  color:#83ffb2;
+  font-size:21px;
+}
+.evaluation-info-intro p{
+  margin:0;
+  color:#c7ded2;
+  line-height:1.6;
+}
+.evaluation-info-links{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
+  margin-top:17px;
+}
+.evaluation-info-link{
+  display:flex;
+  align-items:flex-start;
+  gap:14px;
+  width:100%;
+  padding:18px;
+  text-align:left;
+  color:#f5fff8;
+  background:#1b3d35;
+  border:1px solid #3e765e;
+  border-radius:12px;
+  cursor:pointer;
+  transition:transform .16s ease,border-color .16s ease,background .16s ease;
+}
+.evaluation-info-link:hover{
+  transform:translateY(-2px);
+  border-color:#83ffb2;
+  background:#214b3f;
+}
+.evaluation-info-icon{font-size:29px;line-height:1.2}
+.evaluation-info-copy{display:flex;flex-direction:column;gap:7px}
+.evaluation-info-copy strong{font-size:16px;color:#83ffb2}
+.evaluation-info-copy>span:not(.evaluation-info-cta){font-size:13px;line-height:1.5;color:#d0e9dc}
+.evaluation-info-cta{margin-top:3px;font-size:13px;font-weight:800;color:#9bffc1}
+@media(max-width:650px){
+  .evaluation-info-links{grid-template-columns:1fr}
+  .evaluation-info-nav{padding:17px}
+}
+
+/* Maßnahmen im gewünschten schlichten Listenformat */
+.measure-list{
+  display:block;
+  list-style-type:disc;
+  list-style-position:outside;
+  margin:24px 0 10px;
+  padding-left:25px;
+  border:0;
+}
+.measure-entry{
+  display:list-item;
+  margin:0 0 22px;
+  padding:0 0 0 2px;
+  color:#e3f2e9;
+  font-size:15px;
+  line-height:1.65;
+  border:0;
+  background:none;
+  box-shadow:none;
+}
+.measure-entry::marker{color:#83ffb2;font-size:1.05em}
+.measure-entry-title{
+  margin:0;
+  color:#83ffb2;
+  font-weight:750;
+  font-size:15px;
+}
+.measure-entry-description{
+  margin:5px 0 0;
+  padding:0;
+  color:#e3f2e9;
+  font-weight:400;
+  line-height:1.65;
+}
+
+/* Maßnahmen: größere Schrift innerhalb des grünen Überschriftenrahmens */
+.info-hero .measure-list{
+  display:block;
+  list-style-type:disc;
+  list-style-position:outside;
+  margin:24px 0 8px;
+  padding:0 0 0 27px;
+  border:0;
+}
+.info-hero .measure-entry{
+  display:list-item;
+  margin:0 0 25px;
+  padding:0 0 0 3px;
+  color:#e3f2e9;
+  font-size:18px;
+  line-height:1.75;
+  border:0;
+  background:none;
+  box-shadow:none;
+}
+.info-hero .measure-entry::marker{
+  color:#83ffb2;
+  font-size:1.1em;
+}
+.info-hero .measure-entry-title{
+  margin:0;
+  color:#83ffb2;
+  font-size:18px;
+  line-height:1.55;
+  font-weight:750;
+}
+.info-hero .measure-entry-description{
+  margin:7px 0 0;
+  padding:0;
+  color:#f0f8f2;
+  font-size:17px;
+  font-weight:400;
+  line-height:1.75;
+}
+@media(max-width:650px){
+  .info-hero .measure-entry{font-size:17px}
+  .info-hero .measure-entry-title{font-size:17px}
+  .info-hero .measure-entry-description{font-size:16px}
+}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">🌱 ECOCITY</div>
+<nav>
+<button class="active" id="tabCity" onclick="showPage('cityPage')">Stadt</button>
+<button disabled="" id="tabEval" onclick="evaluateCity()" title="Erst nach dem Fertigstellen verfügbar">Auswertung 🔒</button>
+<button id="refreshButton" onclick="restartGame()">↻ Neustart</button>
+</nav>
+<div class="money" id="money">💰 1.700.000 €</div>
+</header>
+<section class="page active" id="cityPage">
+<div id="game">
+<div id="city">
+<div class="hint">🏠 Häuser anklicken · 🛣️ Straße anklicken · 🌳 Grünflächen anklicken</div>
+</div>
+<aside id="side">
+<div class="panel">
+<h3>🏙️ Deine Stadt</h3>
+<div class="stat"><span>Budget</span><strong id="budget">2.500.000 €</strong></div>
+<div class="stat"><span>aktuelle Maßnahmen</span><strong id="measures">0</strong></div>
+<div class="panel">
+<h3>🛠️ Stadtentwicklung</h3>
+<div class="panel">
+<h3>🌍 Bodenart wählen</h3>
+<button onclick="bodenfarbeAnpassen(0x214C1A)">🌱 Wiese</button>
+<button onclick="bodenfarbeAnpassen(0x3b3b3b)">🧱 Beton</button>
+</div>
+<div class="panel">
+<h3>💡 Dein Ziel: </h3>
+<p class="muted"> Gestalte die Stadt ganz nach deinen Wünschen. Für die Stadt stehen 1,7 Mio. € als Investitionsbudget zur Verfügung. Überlege selbst, welche Folgen deine Entscheidungen für Klima und Lebensqualität haben könnten.</p>
+</div>
+<div id="selection">Willkommen!</div>
+<p class="muted" id="description">Klicke auf ein Haus, die Straße oder eine Grünfläche, um Änderungen vorzunehmen. Einmal ausgewählte Maßnahmen können nur durch einen Neustart des Spiels rückgängig gemacht werden.</p>
+<div id="options"></div>
+<div id="feedback"></div>
+</div>
+<button class="action" id="finishButton" onclick="finishGame()">🏁 Stadt fertigstellen &amp; auswerten</button>
+<button class="action" id="returnToEvaluationButton" onclick="evaluateCity()" hidden>📊 Zurück zur Auswertung</button>
+</div></aside>
+</div>
+</section>
+<section class="page" id="evaluation">
+<div class="heading">
+<h1>🌍 Stadtbewertung</h1>
+<p>Wie nachhaltig ist deine Stadt wirklich?</p>
+</div>
+<div class="grid">
+<div class="result">
+<h2>🌱 Klimawert</h2>
+<div class="number" id="climateScore">0%</div>
+<div class="bar"><div id="climateBar"></div></div>
+<p class="muted" id="climateText"></p>
+</div>
+<div class="result">
+<h2>😊 Wohlbefinden</h2>
+<div class="number" id="happyScore">0%</div>
+<div class="bar"><div id="happyBar"></div></div>
+<p class="muted" id="happyText"></p>
+</div>
+</div>
+<div class="details">
+<h2>📋 Detaillierte Analyse</h2><p class="muted">Die Kosten dienen zu Veranschaulichung der Maßnahmen. In der Realität hängen sie unter anderem von Fläche, Bauzustand, Planung, Personal, Förderung und laufenden Betriebskosten ab. Klima- und Wohlbefindenspunkte sind eine vereinfachte Spielsimulation.</p>
+<div class="detail"><span>Gebäude-Upgrades</span><strong id="buildingResult"></strong></div>
+<div class="detail"><span>Straßen-Upgrades</span><strong id="roadResult"></strong></div>
+<div class="detail"><span>Gestaltete Grünflächen</span><strong id="greenResult"></strong></div>
+<div class="detail"><span>Investitionen</span><strong id="investmentResult"></strong></div>
+<br/>
+<h3>🔎 Was sollte noch verbessert werden?</h3>
+<p id="tips"></p>
+<br/>
+<h2 id="finalTitle"></h2>
+<p id="finalMessage"></p>
+</div>
+<div class="evaluation-info-nav"><div class="evaluation-info-intro"><h2>📚 Noch mehr entdecken</h2><p>Vertiefe dein Wissen und erfahre, wie Städte gemeinsam an einer klimafreundlichen Zukunft arbeiten.</p></div><div class="evaluation-info-links"><button class="evaluation-info-link" onclick="showInfo('measuresInfo')" type="button"><span class="evaluation-info-icon">📘</span><span class="evaluation-info-copy"><strong>Maßnahmen kennenlernen</strong><span>Entdecke konkrete Ideen für Verkehr, Energie, Gebäude, Natur und Stadtplanung.</span><span class="evaluation-info-cta">Wissensbereich öffnen →</span></span></button><button class="evaluation-info-link" onclick="showInfo('euHub')" type="button"><span class="evaluation-info-icon">🌍</span><span class="evaluation-info-copy"><strong>EU-Projekte entdecken</strong><span>Lerne europäische Klimaziele und Projekte kennen, die Städte nachhaltiger machen.</span><span class="evaluation-info-cta">EU-Themen ansehen →</span></span></button></div></div><button class="back" onclick="showPage('cityPage')">← Zurück zur Stadt</button>
+</section>
+<!-- INFORMATIONEN ZU KONKRETEN MASSNAHMEN: nach der Auswertung erreichbar -->
+<section class="page info-page" id="measuresInfo"><div class="info-wrap">
+<div class="info-hero"><div class="eyebrow">ECOCITY · WISSENSBEREICH</div><h1>📘 Maßnahmen für klimaneutrale Städte</h1>
+<p>Entdecke sieben Bereiche, in denen Städte etwas verändern können. Klicke auf einen Bereich und öffne anschließend einzelne Maßnahmen – so kannst du dich Schritt für Schritt durch die Themen bewegen.</p></div>
+<div class="info-grid measure-hub-grid"><button class="info-card" onclick="showInfo('measureCat1')"><div class="emoji">🚲</div><h2>1. Nachhaltiger Verkehr</h2><p>Nachhaltige Mobilität und bessere Verbindungen</p><span class="card-link">Thema entdecken →</span></button><button class="info-card" onclick="showInfo('measureCat2')"><div class="emoji">☀️</div><h2>2. Erneuerbare Energien</h2><p>Erneuerbare Energie und moderne Versorgung</p><span class="card-link">Thema entdecken →</span></button><button class="info-card" onclick="showInfo('measureCat3')"><div class="emoji">🏠</div><h2>3. Klimafreundliche Gebäude</h2><p>Energie sparen und klimafreundlich bauen</p><span class="card-link">Thema entdecken →</span></button><button class="info-card" onclick="showInfo('measureCat4')"><div class="emoji">🌳</div><h2>4. Mehr Grünflächen</h2><p>Mehr Natur, Schatten und Lebensräume</p><span class="card-link">Thema entdecken →</span></button><button class="info-card" onclick="showInfo('measureCat5')"><div class="emoji">♻️</div><h2>5. Nachhaltige Abfallwirtschaft</h2><p>Wiederverwenden, reparieren und Müll vermeiden</p><span class="card-link">Thema entdecken →</span></button><button class="info-card" onclick="showInfo('measureCat6')"><div class="emoji">🥕</div><h2>6. Nachhaltige Ernährung</h2><p>Regional, saisonal und bewusst versorgen</p><span class="card-link">Thema entdecken →</span></button><button class="info-card" onclick="showInfo('measureCat7')"><div class="emoji">🏙️</div><h2>7. Klimafreundliche Stadtplanung</h2><p>Nachhaltige Quartiere und kurze Wege gestalten</p><span class="card-link">Thema entdecken →</span></button></div></div>
+<div class="info-callout"><strong>Hinweis zu den Kosten:</strong> Die Preise sind Orientierungswerte. Tatsächliche Kosten können je nach Standort, Größe, Planung und Umsetzung deutlich abweichen. Bei einigen Maßnahmen hängt der Preis besonders stark vom Umfang des Projekts ab.</div>
+<div class="info-actions"><button class="secondary" onclick="showPage('evaluation')">← Zurück zur Auswertung</button><button onclick="showInfo('euHub')">Weiter zu EU-Projekten →</button></div>
+</section>
+<section class="page info-page measure-category" id="measureCat1"><div class="info-wrap">
+<div class="info-hero"><div class="eyebrow">ECOCITY · MASSNAHMENBEREICH 1 VON 7</div><h1>1. Nachhaltiger Verkehr</h1>
+<p>Nachhaltige Mobilität und bessere Verbindungen. Wähle eine Maßnahme aus, um mehr über ihre Umsetzung und die angegebenen Kosten zu erfahren.</p><ul class="measure-list"><li class="measure-entry"><div class="measure-entry-title">Bus- und Bahnangebot verbessern (500.000 € pro Jahr)</div><p class="measure-entry-description">Mehr Busse und Bahnen einsetzen, Taktzeiten verkürzen und Verbindungen auch am Abend anbieten.</p></li><li class="measure-entry"><div class="measure-entry-title">Fahrradwege ausbauen (300.000 € pro km)</div><p class="measure-entry-description">Sichere, breite und durchgehende Fahrradwege bauen, die wichtige Stadtteile miteinander verbinden.</p></li><li class="measure-entry"><div class="measure-entry-title">Autofreie Innenstadt schaffen (200.000 €)</div><p class="measure-entry-description">Bestimmte Straßen für private Autos sperren und stattdessen Fußgängerzonen sowie Fahrradstraßen einrichten.</p></li><li class="measure-entry"><div class="measure-entry-title">Elektromobilität fördern (10.000 € pro Ladestation)</div><p class="measure-entry-description">Öffentliche Ladestationen für Elektroautos an Parkplätzen, Wohngebieten und Einkaufszentren aufbauen.</p></li><li class="measure-entry"><div class="measure-entry-title">Carsharing einführen (30.000 € für ein Startangebot)</div><p class="measure-entry-description">Gemeinsame Autos bereitstellen, damit weniger Menschen ein eigenes Auto besitzen müssen.</p></li></ul></div>
+<div class="info-actions"><button class="secondary" onclick="showInfo('measuresInfo')">← Zurück zur Maßnahmenübersicht</button><button onclick="showInfo('measureCat2')">Nächster Maßnahmenbereich →</button></div>
+</div></section><section class="page info-page measure-category" id="measureCat2"><div class="info-wrap">
+<div class="info-hero"><div class="eyebrow">ECOCITY · MASSNAHMENBEREICH 2 VON 7</div><h1>2. Erneuerbare Energien</h1>
+<p>Erneuerbare Energie und moderne Versorgung. Wähle eine Maßnahme aus, um mehr über ihre Umsetzung und die angegebenen Kosten zu erfahren.</p><ul class="measure-list"><li class="measure-entry"><div class="measure-entry-title">Solaranlagen installieren (25.000 € pro Gebäude)</div><p class="measure-entry-description">Solarzellen auf öffentlichen Gebäuden, Schulen, Sporthallen und Wohnhäusern anbringen.</p></li><li class="measure-entry"><div class="measure-entry-title">Windenergie nutzen (6 Mio. € pro Windrad)</div><p class="measure-entry-description">Windräder in geeigneten Gebieten rund um die Stadt errichten.</p></li><li class="measure-entry"><div class="measure-entry-title">Öffentliche Gebäude mit Ökostrom versorgen (Kosten abhängig vom Strombedarf und Tarif)</div><p class="measure-entry-description">Für Schulen, Rathäuser und andere öffentliche Einrichtungen Strom aus erneuerbaren Quellen beziehen.</p></li><li class="measure-entry"><div class="measure-entry-title">Energiespeicher einbauen (30.000 € für kleinere Speicher)</div><p class="measure-entry-description">Batteriespeicher installieren, um überschüssigen Solarstrom für später zu speichern.</p></li><li class="measure-entry"><div class="measure-entry-title">Fernwärme klimafreundlich erzeugen (mehrere Millionen bis Milliarden Euro)</div><p class="measure-entry-description">Wärmenetze ausbauen und beispielsweise mit Geothermie, Solarthermie oder Abwärme betreiben.</p></li></ul></div>
+<div class="info-actions"><button class="secondary" onclick="showInfo('measuresInfo')">← Zurück zur Maßnahmenübersicht</button><button onclick="showInfo('measureCat3')">Nächster Maßnahmenbereich →</button></div>
+</div></section><section class="page info-page measure-category" id="measureCat3"><div class="info-wrap">
+<div class="info-hero"><div class="eyebrow">ECOCITY · MASSNAHMENBEREICH 3 VON 7</div><h1>3. Klimafreundliche Gebäude</h1>
+<p>Energie sparen und klimafreundlich bauen. Wähle eine Maßnahme aus, um mehr über ihre Umsetzung und die angegebenen Kosten zu erfahren.</p><ul class="measure-list"><li class="measure-entry"><div class="measure-entry-title">Gebäude besser dämmen (35.000 € pro Einfamilienhaus)</div><p class="measure-entry-description">Außenwände, Dächer und Kellerdecken isolieren, damit weniger Wärme verloren geht.</p></li><li class="measure-entry"><div class="measure-entry-title">Alte Heizungen austauschen (25.000 € pro Haus)</div><p class="measure-entry-description">Öl- und Gasheizungen durch Wärmepumpen oder andere klimafreundliche Heizsysteme ersetzen.</p></li><li class="measure-entry"><div class="measure-entry-title">Energiesparende Fenster einbauen (700 € pro Fenster)</div><p class="measure-entry-description">Alte Fenster durch moderne, gut isolierende Fenster ersetzen.</p></li><li class="measure-entry"><div class="measure-entry-title">Intelligente Heizungssteuerung einsetzen (600 € pro Haus)</div><p class="measure-entry-description">Thermostate und Sensoren nutzen, die die Heizung automatisch an den tatsächlichen Bedarf anpassen.</p></li><li class="measure-entry"><div class="measure-entry-title">Klimafreundlich bauen (mehrere 100.000 € pro Gebäude)</div><p class="measure-entry-description">Bei Neubauten nachhaltige Baustoffe wie Holz verwenden und Gebäude so planen, dass sie möglichst wenig Energie benötigen.</p></li></ul></div>
+<div class="info-actions"><button class="secondary" onclick="showInfo('measuresInfo')">← Zurück zur Maßnahmenübersicht</button><button onclick="showInfo('measureCat4')">Nächster Maßnahmenbereich →</button></div>
+</div></section><section class="page info-page measure-category" id="measureCat4"><div class="info-wrap">
+<div class="info-hero"><div class="eyebrow">ECOCITY · MASSNAHMENBEREICH 4 VON 7</div><h1>4. Mehr Grünflächen</h1>
+<p>Mehr Natur, Schatten und Lebensräume. Wähle eine Maßnahme aus, um mehr über ihre Umsetzung und die angegebenen Kosten zu erfahren.</p><ul class="measure-list"><li class="measure-entry"><div class="measure-entry-title">Neue Bäume pflanzen (1.500 € pro Baum)</div><p class="measure-entry-description">Straßen, Plätze und Schulhöfe mit zusätzlichen Bäumen bepflanzen, um Schatten und Kühlung zu schaffen.</p></li><li class="measure-entry"><div class="measure-entry-title">Dächer begrünen (80 € pro m²)</div><p class="measure-entry-description">Flachdächer von Wohnhäusern, Schulen und Bürogebäuden mit Pflanzen ausstatten.</p></li><li class="measure-entry"><div class="measure-entry-title">Fassaden begrünen (200 € pro m²)</div><p class="measure-entry-description">Rankpflanzen und vertikale Begrünung an geeigneten Gebäuden anbringen.</p></li><li class="measure-entry"><div class="measure-entry-title">Versiegelte Flächen entfernen (120 € pro m²)</div><p class="measure-entry-description">Asphalt und Beton an geeigneten Stellen durch Grünflächen oder wasserdurchlässige Beläge ersetzen.</p></li><li class="measure-entry"><div class="measure-entry-title">Stadtparks erweitern (600.000 €)</div><p class="measure-entry-description">Neue Parks, Gemeinschaftsgärten und kleine Grünanlagen in dicht bebauten Stadtteilen anlegen.</p></li></ul></div>
+<div class="info-actions"><button class="secondary" onclick="showInfo('measuresInfo')">← Zurück zur Maßnahmenübersicht</button><button onclick="showInfo('measureCat5')">Nächster Maßnahmenbereich →</button></div>
+</div></section><section class="page info-page measure-category" id="measureCat5"><div class="info-wrap">
+<div class="info-hero"><div class="eyebrow">ECOCITY · MASSNAHMENBEREICH 5 VON 7</div><h1>5. Nachhaltige Abfallwirtschaft</h1>
+<p>Wiederverwenden, reparieren und Müll vermeiden. Wähle eine Maßnahme aus, um mehr über ihre Umsetzung und die angegebenen Kosten zu erfahren.</p><ul class="measure-list"><li class="measure-entry"><div class="measure-entry-title">Mülltrennung verbessern (300 € pro Abfallbehälter)</div><p class="measure-entry-description">Mehr gut erreichbare Mülltonnen für Papier, Bioabfall, Plastik und Restmüll aufstellen.</p></li><li class="measure-entry"><div class="measure-entry-title">Mehrweg fördern (17.000 €)</div><p class="measure-entry-description">Mehrwegbecher, Mehrwegverpackungen und wiederverwendbares Geschirr bei Veranstaltungen und in Geschäften unterstützen.</p></li><li class="measure-entry"><div class="measure-entry-title">Reparaturangebote schaffen (5.000 €)</div><p class="measure-entry-description">Reparaturcafés und Werkstätten fördern, in denen kaputte Gegenstände repariert statt weggeworfen werden.</p></li><li class="measure-entry"><div class="measure-entry-title">Lebensmittel retten (1.200 €)</div><p class="measure-entry-description">Kooperationen zwischen Supermärkten, Restaurants und sozialen Einrichtungen organisieren, damit überschüssige Lebensmittel weitergegeben werden.</p></li><li class="measure-entry"><div class="measure-entry-title">Öffentliche Mülleimer verbessern (400 € pro Mülleimer)</div><p class="measure-entry-description">Mehr Abfallbehälter mit Mülltrennung aufstellen und regelmäßiger leeren, um Müll in der Umwelt zu vermeiden.</p></li></ul></div>
+<div class="info-actions"><button class="secondary" onclick="showInfo('measuresInfo')">← Zurück zur Maßnahmenübersicht</button><button onclick="showInfo('measureCat6')">Nächster Maßnahmenbereich →</button></div>
+</div></section><section class="page info-page measure-category" id="measureCat6"><div class="info-wrap">
+<div class="info-hero"><div class="eyebrow">ECOCITY · MASSNAHMENBEREICH 6 VON 7</div><h1>6. Nachhaltige Ernährung</h1>
+<p>Regional, saisonal und bewusst versorgen. Wähle eine Maßnahme aus, um mehr über ihre Umsetzung und die angegebenen Kosten zu erfahren.</p><ul class="measure-list"><li class="measure-entry"><div class="measure-entry-title">Regionale Lebensmittel anbieten (6.000 €)</div><p class="measure-entry-description">In Schulen, Kitas und öffentlichen Kantinen Lebensmittel von regionalen Bauern und Betrieben einkaufen.</p></li><li class="measure-entry"><div class="measure-entry-title">Saisonale Produkte verwenden (3.000 €)</div><p class="measure-entry-description">Speisepläne an saisonalem Obst und Gemüse ausrichten, um lange Transportwege zu vermeiden.</p></li><li class="measure-entry"><div class="measure-entry-title">Vegetarische Gerichte fördern (6.000 €)</div><p class="measure-entry-description">In Kantinen und Mensen täglich mehrere pflanzliche Gerichte anbieten.</p></li><li class="measure-entry"><div class="measure-entry-title">Stadtgärten anlegen (20.000 €)</div><p class="measure-entry-description">Gemeinschaftsgärten schaffen, in denen Bürger selbst Gemüse, Obst und Kräuter anbauen können.</p></li><li class="measure-entry"><div class="measure-entry-title">Lebensmittelverschwendung reduzieren (2.000 €)</div><p class="measure-entry-description">Portionen flexibel anbieten, Reste weiterverwenden und übrig gebliebene Speisen weitergeben.</p></li></ul></div>
+<div class="info-actions"><button class="secondary" onclick="showInfo('measuresInfo')">← Zurück zur Maßnahmenübersicht</button><button onclick="showInfo('measureCat7')">Nächster Maßnahmenbereich →</button></div>
+</div></section><section class="page info-page measure-category" id="measureCat7"><div class="info-wrap">
+<div class="info-hero"><div class="eyebrow">ECOCITY · MASSNAHMENBEREICH 7 VON 7</div><h1>7. Klimafreundliche Stadtplanung</h1>
+<p>Nachhaltige Quartiere und kurze Wege gestalten. Wähle eine Maßnahme aus, um mehr über ihre Umsetzung und die angegebenen Kosten zu erfahren.</p><ul class="measure-list"><li class="measure-entry"><div class="measure-entry-title">Kurze Wege ermöglichen</div><p class="measure-entry-description">Wohngebiete so planen, dass Schulen, Geschäfte, Ärzte und Arbeitsplätze gut zu Fuß oder mit dem Fahrrad erreichbar sind.</p></li><li class="measure-entry"><div class="measure-entry-title">Nachhaltige Neubaugebiete entwickeln</div><p class="measure-entry-description">Neue Wohngebiete mit energiesparenden Gebäuden, Grünflächen und guter ÖPNV-Anbindung planen.</p></li><li class="measure-entry"><div class="measure-entry-title">Parkplätze umgestalten</div><p class="measure-entry-description">Parkflächen teilweise in Grünflächen, Fahrradparkplätze oder Aufenthaltsbereiche umwandeln.</p></li><li class="measure-entry"><div class="measure-entry-title">Klimaschutz bei Bauprojekten berücksichtigen</div><p class="measure-entry-description">Bei neuen Straßen, Gebäuden und Stadtteilen den Energieverbrauch und die CO₂-Emissionen von Anfang an berechnen.</p></li><li class="measure-entry"><div class="measure-entry-title">Stadtentwicklung mit Bürgern planen</div><p class="measure-entry-description">Einwohner bei Entscheidungen über neue Grünflächen, Verkehr und Bauprojekte beteiligen, damit nachhaltige Lösungen gemeinsam entwickelt werden.</p></li></ul></div>
+<div class="info-actions"><button class="secondary" onclick="showInfo('measuresInfo')">← Zurück zur Maßnahmenübersicht</button><button onclick="showPage('evaluation')">Zur Auswertung</button></div>
+</div></section>
+<!-- ÜBERSICHT DER EU-INFORMATIONEN: erst nach der Auswertung erreichbar -->
+<section class="page info-page" id="euHub">
+<div class="info-wrap">
+<div class="info-hero">
+<h1>🌍 Europa arbeitet an klimaneutralen Städten</h1>
+<p>Du hast deine eigene Stadt gestaltet. Jetzt kannst du entdecken, wie Städte in ganz Europa zusammenarbeiten, welche Ziele die EU verfolgt und welche konkreten Projekte bereits entwickelt werden.</p>
+</div>
+<div class="info-grid">
+<button class="info-card" onclick="showInfo('euGoals')"><div class="emoji">🏙️</div><h2>1. EU-Klimaziele</h2><p>Die Städte-Mission und das Ziel der Klimaneutralität bis 2050.</p></button>
+<button class="info-card" onclick="showInfo('cooperation')"><div class="emoji">🤝</div><h2>2. Zusammenarbeit in der EU</h2><p>Wissen teilen, gemeinsam forschen und Klimaschutz finanzieren.</p></button>
+<button class="info-card" onclick="showInfo('netzero')"><div class="emoji">⚡</div><h2>3. NetZeroCities und ATELIER</h2><p>Klimaneutrale Städte und Stadtviertel, die Energie erzeugen.</p></button>
+<button class="info-card" onclick="showInfo('mobility')"><div class="emoji">🚲</div><h2>4. MOBILITIES FOR EU</h2><p>Neue Ideen für Elektromobilität und nachhaltigen Verkehr.</p></button>
+<button class="info-card" onclick="showInfo('revalue')"><div class="emoji">🌊</div><h2>5. Re-Value</h2><p>Wie europäische Küstenstädte nachhaltiger werden können.</p></button>
+<button class="info-card" onclick="showInfo('crossborder')"><div class="emoji">🇪🇺</div><h2>6. Länderübergreifende Projekte</h2><p>Konkrete Zusammenarbeit zwischen Deutschland und Nachbarländern.</p></button>
+</div>
+<div class="info-actions"><button class="secondary" onclick="showPage('evaluation')">← Zurück zur Auswertung</button></div>
+</div>
+</section>
+<section class="page info-page" id="euGoals"><div class="info-wrap">
+<div class="info-hero"><h1>🏙️ EU-Klimaziele und die Städte-Mission</h1><p>Die Europäische Union möchte den Ausstoß von Treibhausgasen verringern und langfristig klimaneutral werden. Städte spielen dabei eine besonders wichtige Rolle.</p></div>
+<div class="info-content">
+<h2>Was bedeutet klimaneutral?</h2><p>Klimaneutralität bedeutet, dass möglichst keine zusätzlichen Treibhausgase ausgestoßen werden. Unvermeidbare Emissionen müssen ausgeglichen werden. Dafür müssen Energie, Gebäude, Verkehr und Stadtplanung verändert werden.</p>
+<h2>Die EU-Mission „100 klimaneutrale und intelligente Städte bis 2030“</h2><ul><li>Die EU unterstützt mindestens 100 Städte in Europa dabei, bis 2030 klimaneutral zu werden.</li><li>Die teilnehmenden Städte sollen als Vorbilder für andere Städte dienen.</li><li>Erfahrungen und Lösungen sollen später auch an anderen Orten eingesetzt werden.</li></ul>
+<h2>Das gemeinsame langfristige Ziel</h2><p>Die EU verfolgt das Ziel, Europa bis 2050 klimaneutral zu machen. Alle Mitgliedstaaten müssen dafür ihren CO₂-Ausstoß reduzieren und klimafreundliche Lösungen fördern.</p>
+<div class="info-callout"><strong>Merke:</strong> Die Städte-Mission ist ein wichtiger Schritt auf dem Weg zu einem klimaneutralen Europa. Die teilnehmenden Städte sollen zeigen, wie der Wandel praktisch gelingen kann.</div>
+</div><div class="info-actions"><button class="secondary" onclick="showInfo('euHub')">← Themenübersicht</button><button onclick="showInfo('cooperation')">Nächstes Thema →</button></div>
+</div></section>
+<section class="page info-page" id="cooperation"><div class="info-wrap">
+<div class="info-hero"><h1>🤝 Zusammenarbeit innerhalb der EU</h1><p>Klimaschutz endet nicht an Landesgrenzen. Städte und Staaten können gemeinsam mehr erreichen, wenn sie Wissen, Ideen und Ressourcen teilen.</p></div>
+<div class="info-content">
+<h2>Gemeinsame Klimaziele</h2><p>Alle EU-Mitgliedstaaten arbeiten daran, den CO₂-Ausstoß zu reduzieren. Das gemeinsame langfristige Ziel ist die Klimaneutralität Europas bis 2050.</p>
+<h2>Austausch von Wissen und Erfahrungen</h2><ul><li>Städte tauschen Ideen, Strategien und erfolgreiche Klimaschutzmaßnahmen aus.</li><li>Sie lernen voneinander, wie nachhaltige Stadtentwicklung funktionieren kann.</li><li>Erprobte Lösungen können an die Bedingungen anderer Städte angepasst werden.</li></ul>
+<h2>Finanzielle Unterstützung</h2><p>Die EU stellt Fördergelder für klimafreundliche Projekte bereit – zum Beispiel für erneuerbare Energien, Gebäudesanierungen und nachhaltige Verkehrsmittel.</p>
+<h2>Gemeinsame Projekte und Forschung</h2><p>Partner aus verschiedenen Ländern entwickeln und testen neue Technologien für erneuerbare Energien und klimafreundliche Mobilität. Die Ergebnisse können später von weiteren Städten genutzt werden.</p>
+<h2>Bevölkerung einbeziehen</h2><p>Bürgerinnen und Bürger werden an der Planung beteiligt. So können Lösungen entstehen, die zum Alltag und zu den Bedürfnissen der Menschen vor Ort passen.</p>
+<div class="info-callout"><strong>Beispiele vor Ort:</strong> Fahrradwege und öffentlicher Nahverkehr, Solar- und Windenergie, energiesparende Gebäude sowie eine bessere Müllverwertung.</div>
+</div><div class="info-actions"><button class="secondary" onclick="showInfo('euHub')">← Themenübersicht</button><button onclick="showInfo('netzero')">Nächstes Thema →</button></div>
+</div></section>
+<section class="page info-page" id="netzero"><div class="info-wrap">
+<div class="info-hero"><h1>⚡ NetZeroCities und ATELIER</h1><p>Zwei europäische Projekte zeigen, wie Städte gemeinsam Klimaschutz voranbringen und neue Energie-Lösungen ausprobieren.</p></div>
+<div class="info-content">
+<h2>NetZeroCities – Europas Städte gemeinsam klimaneutral machen</h2><ul><li>Ein EU-weites Programm mit Partnern aus 27 europäischen Ländern.</li><li>Es unterstützt über 100 Städte auf ihrem Weg zur Klimaneutralität bis 2030.</li><li>Städte tauschen Wissen und Technologien aus und entwickeln gemeinsame Klimaschutzstrategien.</li><li>Finanzielle Unterstützung und Modellprojekte helfen dabei, Maßnahmen zu erproben.</li><li>Erfahrungen sollen später in ganz Europa genutzt werden.</li></ul>
+<h2>ATELIER – Stadtviertel mit positiver Energiebilanz</h2><ul><li>30 Partner aus 11 Ländern arbeiten zusammen.</li><li>Besonders beteiligt sind Amsterdam in den Niederlanden und Bilbao in Spanien.</li><li>Entwickelt werden sogenannte „Positive Energy Districts“.</li><li>Diese Stadtviertel sollen über das Jahr gerechnet mehr erneuerbare Energie erzeugen, als sie verbrauchen.</li><li>Dafür kommen beispielsweise Solaranlagen und intelligente Energiesysteme zum Einsatz.</li></ul>
+<div class="info-callout"><strong>Merke:</strong> NetZeroCities unterstützt den Weg ganzer Städte zur Klimaneutralität. ATELIER konzentriert sich besonders auf energiepositive Stadtviertel.</div>
+</div><div class="info-actions"><button class="secondary" onclick="showInfo('euHub')">← Themenübersicht</button><button onclick="showInfo('mobility')">Nächstes Thema →</button></div>
+</div></section>
+<section class="page info-page" id="mobility"><div class="info-wrap">
+<div class="info-hero"><h1>🚲 MOBILITIES FOR EU – Gemeinsame Verkehrswende</h1><p>Wie können Menschen und Waren in Städten klimafreundlicher unterwegs sein? Dazu arbeiten europäische Städte gemeinsam an neuen Verkehrslösungen.</p></div>
+<div class="info-content">
+<h2>Das Projekt</h2><ul><li>29 Partner aus 9 europäischen Ländern arbeiten zusammen.</li><li>Madrid in Spanien und Dresden in Deutschland testen neue Verkehrstechnologien.</li><li>Weitere beteiligte Städte sind Espoo (Finnland), Gdańsk (Polen), Ioannina (Griechenland) und Trenčín (Slowakei).</li></ul>
+<h2>Woran wird gearbeitet?</h2><ul><li>Elektromobilität und klimafreundliche Fahrzeuge.</li><li>Intelligente Verkehrssysteme.</li><li>Umweltfreundlicher Gütertransport.</li><li>Neue Lösungen für den öffentlichen Verkehr und eine nachhaltigere Energieversorgung.</li></ul>
+<h2>Warum arbeiten Städte zusammen?</h2><p>Städte können unterschiedliche Lösungen testen und ihre Erfahrungen miteinander teilen. Was sich bewährt, kann anschließend angepasst und in weiteren Städten eingesetzt werden.</p>
+<div class="info-callout"><strong>Bezug zu deiner Simulation:</strong> Fahrradwege, ein besseres Bus- und Bahnangebot und Ladestationen sind Beispiele für Maßnahmen, die den Stadtverkehr klimafreundlicher machen können.</div>
+</div><div class="info-actions"><button class="secondary" onclick="showInfo('euHub')">← Themenübersicht</button><button onclick="showInfo('revalue')">Nächstes Thema →</button></div>
+</div></section>
+<section class="page info-page" id="revalue"><div class="info-wrap">
+<div class="info-hero"><h1>🌊 Re-Value – Nachhaltige Städte an europäischen Küsten</h1><p>Küstenstädte stehen vor besonderen Aufgaben. Sie wollen ihre Stadtgebiete nachhaltig entwickeln und gleichzeitig die Lebensqualität verbessern.</p></div>
+<div class="info-content">
+<h2>Gemeinsam an der Küste planen</h2><ul><li>Neun europäische Küstenstädte arbeiten gemeinsam an nachhaltiger Stadtentwicklung.</li><li>Zu den beteiligten Städten gehören Ålesund (Norwegen), Brügge (Belgien), Burgas (Bulgarien), Rimini (Italien), Cascais (Portugal) und Rijeka (Kroatien).</li></ul>
+<h2>Die Schwerpunkte</h2><ul><li>Nachhaltige Konzepte für Hafen- und Küstengebiete entwickeln.</li><li>Klimafreundliche Stadtplanung fördern.</li><li>Mehr Grünflächen schaffen und Flächen besser nutzen.</li><li>Die Lebensqualität verbessern und gleichzeitig CO₂-Emissionen reduzieren.</li></ul>
+<h2>Was können andere Städte lernen?</h2><p>Die beteiligten Städte tauschen Erfahrungen aus. Ihre Ansätze können anderen Küstenorten als Anregung dienen, um Stadtentwicklung, Klimaschutz und Lebensqualität miteinander zu verbinden.</p>
+<div class="info-callout"><strong>Merke:</strong> Nachhaltige Stadtentwicklung betrifft nicht nur Energie und Verkehr. Auch die Gestaltung von öffentlichen Räumen, Grünflächen und Küstengebieten ist wichtig.</div>
+</div><div class="info-actions"><button class="secondary" onclick="showInfo('euHub')">← Themenübersicht</button><button onclick="showInfo('crossborder')">Nächstes Thema →</button></div>
+</div></section>
+<section class="page info-page" id="crossborder"><div class="info-wrap">
+<div class="info-hero"><h1>🇪🇺 Länderübergreifende EU-Projekte</h1><p>Einige Klimaschutzprojekte verbinden Städte direkt über Landesgrenzen hinweg. So können Nachbarländer gemeinsam Energie, Wissen und Infrastruktur nutzen.</p></div>
+<div class="info-content">
+<h2>🇩🇪 Deutschland und 🇵🇱 Polen – Gemeinsame Wärmeversorgung</h2><p>Die Städte Görlitz und Zgorzelec arbeiten an einer gemeinsamen klimafreundlichen Wärmeversorgung. Fossile Energieträger sollen durch erneuerbare Energien ersetzt werden. Genannt werden unter anderem Wärmepumpen, Biomasse und Solarthermie. Ziel ist eine nachhaltigere Versorgung mit weniger CO₂-Ausstoß.</p>
+<h2>🇩🇪 Deutschland und 🇫🇷 Frankreich – Abwärme gemeinsam nutzen</h2><p>Die französische Stadt Straßburg nutzt industrielle Abwärme aus einem Stahlwerk im deutschen Kehl. Die Wärme wird grenzüberschreitend transportiert. Dadurch wird weniger zusätzliche Energie für die Wärmeversorgung benötigt.</p>
+<h2>🇳🇱 Niederlande und 🇩🇪 Deutschland – Grüne Städte</h2><p>Im Projekt Urban Green arbeiten Deutschland und die Niederlande daran, Städte durch mehr Grünflächen besser gegen Hitze, Überschwemmungen und Trockenheit zu schützen. Gemeinsam werden Methoden zur Planung und Überwachung von Grünflächen entwickelt.</p>
+<h2>🇪🇸 Spanien und 🇩🇪 Deutschland – Klimafreundliche Mobilität</h2><p>Im Projekt MOBILITIES FOR EU arbeiten unter anderem Madrid und Dresden zusammen. Sie entwickeln innovative Lösungen für den öffentlichen Verkehr und den Gütertransport, beispielsweise im Bereich Elektromobilität und nachhaltige Energieversorgung.</p>
+<div class="info-callout"><strong>Gemeinsame Idee:</strong> Länderübergreifende Zusammenarbeit hilft dabei, Herausforderungen gemeinsam anzugehen und Lösungen über Stadt- und Landesgrenzen hinaus nutzbar zu machen.</div>
+</div><div class="info-actions"><button class="secondary" onclick="showInfo('euHub')">← Zur Themenübersicht</button><button onclick="showPage('evaluation')">Zur Auswertung</button></div>
+</div></section>
+<script>
+// SPIELDATEN
+let money=1700000,invested=0,measureCount=0;
+
+// Ausgangslage der Stadt 
+let climate=20,wellbeing=35; // vereinfachte Startwerte auf einer Skala von 0 bis 100
+let gameFinished=false;
+
+const appliedHouse=[];
+let appliedRoad=null;
+const appliedRoadUpgrades=new Set();
+let carFreeActive=false; // bleibt dauerhaft aktiv, auch wenn weitere Straßen-Upgrades gewählt werden
+const appliedGreen=Array(8).fill(null);
+
+//Maßnahmen: Kosten, CO2-Einsparung und Zufriedenheit////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+const policies={
+ house:[
+  {id:"solar",name:"☀️ Solaranlagen installieren",desc:"Photovoltaik-Paket für die Gebäude der Stadt",cost:25000,co2:-15,happy:5},
+  {id:"wind",name:"🌬️ Windenergie nutzen",desc:"Kleinen Windpark etwas außerhalb der Stadt bauen.",cost:600000,co2:-30,happy:-3},
+  {id:"greenpower",name:"⚡ Öffentliche Gebäude mit Ökostrom",desc:"Umstellung des Stromnetzwerkes",cost:30000,co2:-13,happy:-2},
+  {id:"storage",name:"🔋 Energiespeicher einbauen",desc:"Batteriespeicher für Solarstrom inklusive Installation.",cost:30000,co2:-8,happy:4},
+  {id:"insulation",name:"🧱 Gebäude besser dämmen",desc:"Energetische Sanierung eines Gebäudes. Hält die Wärme besser in den Gebäuden",cost:35000,co2:-18,happy:8},
+  {id:"housegreen",name:"🌿 Hausbegrünung",desc:"Begrünung der Fassaden- und Dachbereiche eines Gebäudes.",cost:18000,co2:-10,happy:13},
+  {id:"heating",name:"♨️ Alte Heizungen austauschen",desc:"Austausch einer alten Öl- oder Gasheizung gegen eine Wärmepumpe.",cost:25000,co2:-17,happy:5},
+  {id:"windows",name:"🪟 Energiesparende Fenster",desc:"Fensterpaket für ein Gebäude inklusive Einbau.",cost:12000,co2:-8,happy:5},
+  {id:"oilheat",name:"🛢️ Neue Ölheizung einbauen",desc:"Einbau einer neuen Ölheizung als Heizsystem für ein Gebäude.",cost:18000,co2:20,happy:-3},
+  {id:"ac",name:"❄️ Klimaanlagen ohne Effizienzstandard",desc:"Einbau einfacher Klimageräte zur Kühlung von Innenräumen.",cost:14000,co2:12,happy:10}
+ ],
+ road:[
+  {id:"bike",name:"🚲 Fahrradwege ausbauen",desc:"Sicheres Radwegenetz neben den Straßenspuren",cost:300000,co2:-15,happy:14},
+  {id:"electric",name:"🚌 Bus- und Bahnangebot verbessern",desc:"Zusätzliche Fahrten, bessere Taktung und längere Betriebszeiten.",cost:500000,co2:-20,happy:16},
+  {id:"carfree",name:"🚶 Autofreie Innenstadt",desc:"Verkehrsberuhigung, Beschilderung, Poller und Umbau ausgewählter Straßen.",cost:200000,co2:-16,happy:-10},
+  {id:"charging",name:"🔌 Ladestationen für E-Autos",desc:"Es werden mehrere E-Ladesäulen am Straßenrand gebaut.",cost:50000,co2:-7,happy:6},
+  {id:"carsharing",name:"🚗 Carsharing einführen",desc:"Startfinanzierung für Fahrzeuge, Stellplätze und Carsharing-Angebot.",cost:30000,co2:-9,happy:2},
+  {id:"trees",name:"🌳 Straßenbegrünung",desc:"Pflanzung neuer Straßenbäume an geeigneten Standorten.",cost:18000,co2:-8,happy:15},
+  {id:"highway",name:"🚗 Mehr Autospuren mit Lärmschutz",desc:"Zusätzliche Fahrspuren für den Autoverkehr bauen. Mit Lärmschutz",cost:600000,co2:22,happy:-6},
+  {id:"parking",name:"🅿️ Große Parkplätze",desc:"Zusätzliche ebenerdige Parkflächen auf bisher anders genutzten Flächen bauen.",cost:250000,co2:13,happy:-4},
+  {id:"dieselbus",name:"🚌 Zusätzliche Dieselbusse",desc:"Zusätzliche Busse mit Dieselantrieb einsetzen und das Fahrtenangebot erweitern.",cost:180000,co2:20,happy:5},
+  {id:"noise",name:"📢 Verkehr ohne Lärmschutz ausbauen",desc:"Eine Straße erweitern, ohne zusätzliche Lärmschutzmaßnahmen einzuplanen.",cost:120000,co2:10,happy:-20}
+ ],
+ green:[
+  {id:"park",name:"🌳 Stadtparks erweitern",desc:"Umgestaltung einer Fläche zu einem Park mit Bäumen, Wegen und Aufenthaltsbereichen.",cost:600000,co2:-13,happy:20},
+  {id:"garden",name:"🌻 Gemeinschaftsgarten",desc:"Beete, Pflanzen, Wasseranschluss und gemeinschaftliche Ausstattung.",cost:40000,co2:-7,happy:13},
+  {id:"playground",name:"🛝 Spielplatz",desc:"Spielgeräte und Sitzmöglichkeiten für Familien.",cost:80000,co2:-2,happy:15},
+  {id:"concrete",name:"🧱 Fläche vollständig versiegeln",desc:"Eine ausgewählte Fläche mit Beton oder Asphalt befestigen.",cost:20000,co2:12,happy:-12},
+  {id:"parking",name:"🚙 Parkplatz auf Grünfläche",desc:"Eine bestehende Grünfläche in einen Parkplatz umwandeln.",cost:60000,co2:16,happy:-10},
+  {id:"lawn",name:"🌱 Kurzrasen ohne Bäume",desc:"Eine kurz gehaltene Rasenfläche ohne Bäume oder vielfältige Bepflanzung anlegen.",cost:15000,co2:5,happy:-3},
+  {id:"lighting",name:"💡 Sehr helle Dauerbeleuchtung",desc:"Eine Grünfläche während der gesamten Nacht stark beleuchten.",cost:12000,co2:6,happy:-6}
+ ]
+};
+
+// THREE.JS GRUNDLAGEN//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x78bce0);
+scene.fog=new THREE.Fog(0x78bce0,125,230);
+
+const camera=new THREE.PerspectiveCamera(45,1,.1,200);
+camera.position.set(25,27,32);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=0.72;
+document.getElementById("city").appendChild(renderer.domElement);
+
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.target.set(0,0,0);
+controls.enableDamping=true;
+controls.maxPolarAngle=Math.PI/2.1;
+controls.minDistance=10;
+controls.maxDistance=50;
+
+const mouse=new THREE.Vector2();
+const raycaster=new THREE.Raycaster();
+
+scene.add(new THREE.HemisphereLight(0xd9edff,0x36552b,0.82));
+scene.add(new THREE.AmbientLight(0xffffff,0.14));
+const sun=new THREE.DirectionalLight(0xfff4df,1.25);
+sun.position.set(-18,30,18);
+sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-35; sun.shadow.camera.right=35;
+sun.shadow.camera.top=35; sun.shadow.camera.bottom=-35;
+scene.add(sun);
+
+function box(parent,x,y,z,w,h,d,color){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color}));
+ m.position.set(x,y,z);
+ m.castShadow=true;
+ m.receiveShadow=true;
+ parent.add(m);
+ return m;
+}
+function sphere(parent,x,y,z,r,color){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(r,10,8),new THREE.MeshStandardMaterial({color}));
+ m.position.set(x,y,z);
+ parent.add(m);
+ return m;
+}
+
+// STADT UND STRASSE ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+//Bodenfarbe Anpasen 
+let bodenfarbe=0x214C1A; // Standardfarbe für den Boden (Grün)
+const ground = box(scene,0,-.2,0,48,.3,48,bodenfarbe);
+ground.material.roughness=.96;
+// Stadtplatz: breitere Straße, helle Gehwege und dezente Markierungen
+const road=box(scene,0,.01,0,46,.14,3.8,0x343b40);
+road.userData={kind:"road"};
+box(scene,0,.055,-2.25,46,.12,.65,0xb9b19a);
+box(scene,0,.055,2.25,46,.12,.65,0xb9b19a);
+for(let x=-21;x<22;x+=3) box(scene,x,.095,0,1.35,.025,.10,0xf8e3a8);
+// dezente Seitenstraßen verbinden die Wohnquartiere
+for(const z of [-8,8]){
+ box(scene,0,-.015,z,2.5,.12,22,0x626b69);
+ for(let x=-1;x<=1;x+=2) box(scene,x,.06,z,1.05,.02,21,0xeee4c9);
+}
+// Kleine Grünstreifen am Straßenrand
+for(let x=-20;x<=20;x+=5){
+  box(scene,x,.075,-3.15,2.3,.12,.72,0x347d38);
+  box(scene,x,.075,3.15,2.3,.12,.72,0x347d38);
+}
+
+function bodenfarbeAnpassen(farbe){
+ if(gameFinished) return;
+    ground.material.color.setHex(farbe);
+}
+
+//Windräder////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+const windTurbines=[];
+const windFarm=new THREE.Group();
+scene.add(windFarm);
+function createWindTurbine(x,z,scale=1){
+ const g=new THREE.Group();
+ g.position.set(x,0,z); g.scale.setScalar(scale); windFarm.add(g);
+ // sanfter grüner Hügel als eigener Standort
+ const hill=new THREE.Mesh(new THREE.SphereGeometry(3.1,18,12),new THREE.MeshStandardMaterial({color:0x719b69,roughness:1}));
+ hill.scale.set(1.35,.16,1.05); hill.position.y=.12; hill.receiveShadow=true; g.add(hill);
+ // konischer Mast
+ const mast=new THREE.Mesh(new THREE.CylinderGeometry(.13,.28,5.6,12),new THREE.MeshStandardMaterial({color:0xe9eee9,roughness:.65}));
+ mast.position.y=2.9; mast.castShadow=true; g.add(mast);
+ const nacelle=box(g,0,5.75,0,.85,.34,.42,0xf4f5ef);
+ const hub=new THREE.Group(); hub.position.set(.42,5.78,0); g.add(hub);
+ sphere(hub,0,0,0,.22,0xe9eee9);
+ for(let i=0;i<3;i++){
+   const blade=new THREE.Group(); blade.rotation.z=i*Math.PI*2/3;
+   const b=box(blade,0,1.02,0,.13,2.05,.10,0xf8faf5);
+   b.position.y=1.02;
+   const tip=sphere(blade,0,2.02,0,.095,0xffffff); tip.scale.set(.7,1.4,.7);
+   hub.add(blade);
+ }
+ // kleine Tür am Fuß des Turms
+ box(g,0,.45,.285,.28,.65,.035,0x667b7a);
+ windTurbines.push({hub,group:g});
+}
+function addWindFarm(){
+ if(windTurbines.length) return;
+ // Standpunkt
+ createWindTurbine(-17,-15,1.0);
+ createWindTurbine(-10,-19,.82);
+ createWindTurbine(-19,-7,.72);
+}
+
+// HÄUSER ////////////////////////////////////////////////////////////////////////////////////////////////////////
+const buildings=[];
+const housePositions=[[-8,-8],[-3,-8],[3,-8],[8,-8],[-8,8],[-3,8],[3,8],[8,8]];
+
+function createBuilding(x,z,i){
+ const g=new THREE.Group();
+ g.position.set(x,0,z);
+ scene.add(g);
+ const h=[5,3.5,4.2][i%3];
+ const body=box(g,0,h/2,0,3,h,3,i%2?0xc88955:0xd9ad70);
+ box(g,0,h+.1,0,3.2,.2,3.2,0x624b3c);
+ for(let y=1;y<h;y+=1){
+  for(const px of [-.8,.8]){
+   box(g,px,y,1.525,.5,.5,.07,0x9ed6df);
+   box(g,px,y,-1.525,.5,.5,.07,0x9ed6df);
+   box(g,px,y,1.57,.54,.055,.035,0xf5e8cf);
+  }
+ }
+ // Eingang, Vordach und dezente Fensterläden
+ box(g,0,.72,1.55,.62,1.35,.12,0x80563c);
+ box(g,0,1.43,1.68,.95,.12,.42,0xeee1c8);
+ for(const px of [-1.12,1.12]) box(g,px,1.35,1.56,.12,1.25,.12,0x9b7653);
+ // Schlichtes Flachdach: eine ebene, leicht überstehende Dachplatte.
+ box(g,0,h+.12,0,3.18,.24,3.18,i%2?0x777f82:0x626d72);
+ g.userData={kind:"house",index:i,height:h,body};
+ buildings.push(g);
+}
+housePositions.forEach((p,i)=>createBuilding(p[0],p[1],i));
+
+// GRÜNFLÄCHEN//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+const spaces=[];
+const spacePositions=[[-13,-8],[13,-8],[-13,8],[13,8],[-8,-14],[8,-14],[-8,14],[8,14]];
+
+spacePositions.forEach((p,i)=>{
+ const g=new THREE.Group();
+ g.position.set(p[0],0,p[1]);
+ scene.add(g);
+ g.userData={kind:"green",index:i};
+ spaces.push(g);
+ drawGreen(g,null);
+});
+
+// Kleine Stadtmöblierung:
+function streetLamp(x,z){
+ const g=new THREE.Group(); g.position.set(x,0,z); scene.add(g);
+ const pole=new THREE.Mesh(new THREE.CylinderGeometry(.045,.07,2.7,8),new THREE.MeshStandardMaterial({color:0x46545a,metalness:.25,roughness:.55})); pole.position.y=1.35; pole.castShadow=true; g.add(pole);
+ const arm=box(g,.22,2.62,0,.55,.07,.07,0x46545a);
+ const glow=new THREE.Mesh(new THREE.SphereGeometry(.16,12,10),new THREE.MeshStandardMaterial({color:0xffe6a3,emissive:0xffd36b,emissiveIntensity:.35})); glow.position.set(.47,2.55,0); g.add(glow);
+}
+for(const x of [-18,-10,-2,6,14,20]){
+ streetLamp(x,-2.95); streetLamp(x,2.95);
+ for(const z of [-5.2,5.2]){
+  const planter=box(scene,x,.14,z,1.45,.22,.62,0x9a7955);
+  for(const dx of [-.42,0,.42]) sphere(scene,x+dx,.48,z,.28,0x4c9b50);
+ }
+}
+// Bäume 
+for(const x of [-19,-14,-2,4,14,19]) for(const z of [-10.8,10.8]){
+ const tg=new THREE.Group(); tg.position.set(x,0,z); scene.add(tg); tree(tg,0,0);
+}
+
+function tree(parent,x,z){
+ box(parent,x,.72,z,.22,1.45,.22,0x79502f);
+ sphere(parent,x,.0+1.65,z,.72,0x2f8248);
+ sphere(parent,x-.34,1.48,z+.08,.48,0x438f4d);
+ sphere(parent,x+.34,1.48,z-.06,.48,0x3c9850);
+ sphere(parent,x,2.05,z,.42,0x5ca85b);
+}
+
+//Grünflächen per Drag and Drop gestalten///////////////////////////////////////////////////////
+function drawGreen(group,id){
+ group.clear();
+ let color=0x9eae8c;
+ if(id==="park") color=0x238f3c;
+ if(id==="garden") color=0x56b83f;
+ if(id==="concrete") color=0x777777;
+  if(id==="depave"||id==="trees"||id==="roof"||id==="facade") color=0x238f3c;
+ if(id==="parking") color=0x55585a;
+ box(group,0,.05,0,3.8,.12,3.8,color);
+
+ if(id==="trees"||id==="park"||id==="roof"||id==="facade"){
+   tree(group,0,0);
+  }
+  if(id==="lawn"){
+   // Kurzrasen ohne Bäume: gleichmäßige niedrige Grasbüschel
+   for(let x=-1.35;x<=1.35;x+=.45) for(let z=-1.35;z<=1.35;z+=.45)
+    box(group,x,.16,z,.12,.12,.12,0x75a94b);
+  }
+  if(id==="lighting"){
+   // Vier deutlich sichtbare Lichtmasten auf der Grünfläche
+   for(const x of [-1.25,1.25]) for(const z of [-1.25,1.25]) {
+    box(group,x,.85,z,.09,1.7,.09,0x59666a);
+    box(group,x,1.72,z,.42,.12,.42,0xffed91);
+    const glow=new THREE.PointLight(0xffe69a,.65,3);
+    glow.position.set(x,1.8,z); group.add(glow);
+   }
+  }
+  if(id==="depave"){
+   for(let x=-1;x<=1;x++) for(let z=-1;z<=1;z++) box(group,x,.14,z,.8,.08,.8,0x76ad64);
+  }
+  if(id==="park"){
+  for(const x of [-1,1]) for(const z of [-1,1]) tree(group,x,z);
+ }
+ if(id==="garden"){
+  for(const x of [-1,0,1]){
+   box(group,x,.2,0,.5,.15,2,0x7d5738);
+   for(const z of [-.5,.5]) sphere(group,x,.5,z,.2,0x4da650);
+  }
+ }
+ if(id==="playground"){
+  box(group,0,.4,0,1.8,.15,.4,0xe4ad4b);
+  box(group,0,.8,0,.2,.9,.2,0xe4ad4b);
+  box(group,0,1.2,0,1,.12,.12,0xe4ad4b);
+ }
+ if(id==="parking"){
+  for(const x of [-1,0,1]) box(group,x,.2,0,.7,.15,1.5,0xdedede);
+ }
+}
+
+// HAUS-UPGRADES/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+function updateHouses(){
+ buildings.forEach(g=>{
+  const h=g.userData.height;
+  const body=g.userData.body;
+  body.material.color.setHex(g.userData.index%2?0xc88955:0xd9ad70);
+  if(g.userData.upgradeDecor) g.remove(g.userData.upgradeDecor);
+  const decor=new THREE.Group();
+  g.add(decor);
+  g.userData.upgradeDecor=decor;
+
+  if(appliedHouse.includes("solar")){
+   for(const x of [-.7,.7]) {
+    box(decor,x,h+.27,0,.85,.1,1.1,0x123f69);
+    for(let k=-1;k<=1;k++) box(decor,x,h+.326,k*.28,.018,.012,1.02,0x8bc4d8);
+   }
+  }
+  if(appliedHouse.includes("roof")){
+   box(decor,0,h+.27,-.6,2.25,.12,1.35,0x278b3c);
+   sphere(decor,0,h+.6,-.6,.4,0x64bd60);
+  }
+  if(appliedHouse.includes("housegreen")){
+   for(const side of [-1,1]){
+    for(let x=-1.05;x<=1.05;x+=.7){
+     for(let y=.65;y<h-.2;y+=.85){
+      sphere(decor,x,y,side*1.535,.19,0x119b42);
+      sphere(decor,x+.13,y+.22,side*1.54,.13,0x62dc55);
+     }
+    }
+   }
+   for(const x of [-.9,0,.9]){
+    box(decor,x,1.05,1.58,.58,.18,.28,0x8a5838);
+    for(const dx of [-.16,.16]) sphere(decor,x+dx,1.28,1.58,.2,0x35b85a);
+   }
+   box(decor,0,h+.24,0,2.7,.12,2.7,0x258b3e);
+   for(let x=-1;x<=1;x+=.5) for(let z=-1;z<=1;z+=.5) sphere(decor,x,h+.42,z,.16,0x48c65c);
+  }
+  if(appliedHouse.includes("coal")) box(decor,1,h+.65,-.8,.35,1,.35,0x555555);
+   if(appliedHouse.includes("storage")) box(decor,-1.05,.45,-1.05,.55,.8,.55,0x477b9d);
+   if(appliedHouse.includes("greenpower")) box(decor,0,h+.25,.9,.9,.08,.7,0x4c9d75);
+   if(appliedHouse.includes("heating")) {
+    // Wärmepumpe mit Außengerät und Anschlussleitungen
+    box(decor,.95,.4,.95,.48,.72,.48,0x4c9d75);
+    box(decor,.95,.82,.95,.28,.08,.28,0xb9d8dc);
+   }
+   if(appliedHouse.includes("oilheat")) {
+    // Ölheizung: Tank und Schornstein
+    const tank=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.85,12),new THREE.MeshStandardMaterial({color:0x555d63}));
+    tank.position.set(-1.05,.48,-.9); decor.add(tank);
+    box(decor,.95,h+.55,-.9,.28,1.1,.28,0x55585a);
+    box(decor,.95,h+1.12,-.9,.42,.12,.42,0x777777);
+   }
+   if(appliedHouse.includes("ac")) {
+    // Klimaanlage mit sichtbarem Außengerät und Ventilator
+    box(decor,1.62,1.05,.45,.48,.72,.38,0xe6e8e4);
+    const fan=new THREE.Mesh(new THREE.TorusGeometry(.19,.035,8,18),new THREE.MeshStandardMaterial({color:0x71858a}));
+    fan.position.set(1.87,1.08,.65); decor.add(fan);
+    for(let k=-1;k<=1;k++) box(decor,1.87+k*.09,1.08,.67,.025,.28,.025,0x71858a);
+   }
+   if(appliedHouse.includes("windows")) {
+    body.material.color.setHex(0xa6c9d0);
+    for(const side of [-1,1]) for(const px of [-.8,.8]) for(let y=1;y<h;y+=1)
+     box(decor,px,y,side*1.59,.58,.58,.08,0x8ed6e8);
+   }
+   if(appliedHouse.includes("facade")) { for(let y=.8;y<h;y+=1) sphere(decor,1.52,y,0,.16,0x299452); }
+   if(appliedHouse.includes("concrete")) body.material.color.setHex(0x747c7c);
+   if(appliedHouse.includes("insulation")) {
+    body.material.color.setHex(0xce9b4d);
+    for(const side of [-1,1]) box(decor,0,h/2,side*1.57,2.85,h-.25,.10,0xe8c982);
+   }
+ });
+}
+
+// AUTOS UND FAHRRÄDER -> Bei Autofreier Innenstadt werden Auto upgrades gesperrt////////////////////////////////////////////////////////////////////////////////////////////////////
+const traffic=[];
+const dieselBuses=[];
+const extraTraffic=[];
+const bikes=[];
+
+function createCar(x,z,color,speed){
+ const g=new THREE.Group();
+ box(g,0,.35,0,1.2,.5,.7,color);
+ box(g,0,.7,0,.6,.25,.6,0x9ccbd6);
+ g.position.set(x,.05,z);
+ scene.add(g);
+ traffic.push({group:g,speed});
+}
+for(let i=0;i<5;i++){
+ createCar(-18+i*5,-.65,0xd34f42,.035);
+ createCar(18-i*5,.65,0x367dbd,-.035);
+
+}
+function createBike(x,z,speed){
+ const g=new THREE.Group();
+
+ // Fahrradrahmen
+ const frame=new THREE.Mesh(
+  new THREE.BoxGeometry(.65,.07,.07),
+  new THREE.MeshStandardMaterial({color:0xffcc33})
+ );
+ frame.position.y=.55;
+ g.add(frame);
+
+ // Räder
+ for(const xWheel of [-.35,.35]){
+  const wheel=new THREE.Mesh(
+   new THREE.TorusGeometry(.22,.035,8,16),
+   new THREE.MeshStandardMaterial({color:0x222222})
+  );
+  wheel.position.set(xWheel,.25,0);
+  g.add(wheel);
+ }
+
+ // Lenker
+ box(g,.35,.7,0,.08,.3,.08,0x444444);
+
+ // Sitz
+ box(g,-.15,.72,0,.25,.07,.15,0x222222);
+
+ g.position.set(x,.05,z);
+ scene.add(g);
+
+ bikes.push({group:g,speed});
+}
+
+function addBikeLane(){
+ for(const z of [-1.25,1.25]){
+  box(scene,0,.11,z,42,.04,.48,0x4ab3a0);
+ }
+
+ // Fahrräder auf beiden Spuren
+ for(let i=0;i<4;i++){
+  createBike(-16+i*9,-1.25,.045);
+  createBike(16-i*9,1.25,-.045);
+ }
+}
+
+function addStreetTrees(){
+ for(let x=-17;x<=17;x+=5){
+  for(const z of [-2.7,2.7]){
+   const g=new THREE.Group();
+   g.position.set(x,0,z);
+   scene.add(g);
+   tree(g,0,0);
+  }
+ }
+}
+function addExtraTraffic(){
+ for(let i=0;i<4;i++){
+  const g=new THREE.Group();
+  box(g,0,.35,0,1.2,.5,.7,0xc8483b);
+  box(g,0,.7,0,.6,.25,.6,0x9dcbd5);
+  g.position.set(-16+i*8,.1,-.7);
+  scene.add(g);
+  extraTraffic.push(g);
+ }
+}
+
+function addDieselBuses(){
+ // Zwei bewegliche Dieselbusse auf der Straße
+ if(dieselBuses.length) return;
+ for(const cfg of [{x:-12,z:-.85,speed:.035},{x:12,z:.85,speed:-.035}]){
+  const bus=new THREE.Group();
+  // Karosserie, Front und Fenster
+  box(bus,0,.72,0,3.5,1.25,1.05,0xd7b34d);
+  box(bus,0,1.18,.54,2.95,.48,.06,0x8fc6d2);
+  box(bus,1.48,.9,.54,.42,.72,.06,0x9bcbd4);
+  // Türen und Diesel-Kennzeichnung
+  box(bus,-.65,.72,.535,.08,.82,.04,0x4f5960);
+  box(bus,0,.35,-.48,.14,.42,.14,0x55585a);
+  // Räder
+  for(const wx of [-1.15,1.15]){
+   const wheel=new THREE.Mesh(
+    new THREE.CylinderGeometry(.23,.23,.14,16),
+    new THREE.MeshStandardMaterial({color:0x25292b})
+   );
+   wheel.rotation.x=Math.PI/2;
+   wheel.position.set(wx,.25,.53);
+   bus.add(wheel);
+  }
+  bus.position.set(cfg.x,.12,cfg.z);
+  scene.add(bus);
+  dieselBuses.push({group:bus,speed:cfg.speed});
+ }
+}
+function addNoiseBarriers(){
+ // Lärmschutzwände entlang der Fahrspuren bei zusätzlichem Autoverkehr
+ for(const x of [-15,-10,-5,0,5,10,15]){
+  box(scene,x,.85,-3.85,4.7,1.55,.14,0x8b9b91);
+  box(scene,x,.85,3.85,4.7,1.55,.14,0x8b9b91);
+ }
+}
+
+// STRASSEN-UPGRADE/////////////////////////////////////////////////////////////////////////////////////////////////////////////
+function updateRoad(){
+ if(!appliedRoad) return;
+ if(appliedRoad==="bike") addBikeLane();
+ if(appliedRoad==="trees") addStreetTrees();
+  if(carFreeActive){
+   road.material.color.setHex(0x4c8b72);
+   traffic.forEach(t=>t.group.visible=false);
+   extraTraffic.forEach(c=>c.visible=false);
+  }
+  if(appliedRoad==="charging"){ for(let x=-12;x<=12;x+=8) box(scene,x,.45,-2.4,.35,.8,.35,0x3288b7); }
+  if(appliedRoad==="carsharing"){ for(let x=-8;x<=8;x+=8) box(scene,x,.35,2.35,1.1,.5,.65,0x4d9b70); }
+ if(appliedRoad==="highway"){
+  road.scale.z=2.1;
+  addExtraTraffic();
+  addNoiseBarriers();
+ }
+ if(appliedRoad==="noise"){
+  // Ausbau ohne Lärmschutz: deutlich breitere Fahrbahn
+  road.scale.z=1.9;
+  road.material.color.setHex(0x41494b);
+ }
+ if(appliedRoad==="parking") road.material.color.setHex(0x55585a);
+ if(appliedRoad==="electric"){
+  traffic.forEach(t=>t.group.children[0].material.color.setHex(0x3288b7));
+ }
+ if(appliedRoad==="dieselbus") addDieselBuses();
+ // Busse und Lärmschutzwände nur bei der jeweils passenden Maßnahme anzeigen
+ dieselBuses.forEach(b=>b.group.visible=appliedRoad==="dieselbus"&&!carFreeActive);
+}
+
+// MENÜ
+let selectedType=null;
+let selectedGreen=0;
+
+const descriptions={
+ house:"Klicke auf die Haus-Upgrades. Mehrere Verbesserungen können gleichzeitig aktiv sein.",
+ road:"Wähle ein Straßen-Upgrade per Klick aus. Es verändert die gesamte Straße.",
+ green:"Ziehe eine Nutzung aus der Liste auf die gewünschte Grünfläche."
+};
+
+function selectArea(type,index=0){
+ selectedType=type;
+ selectedGreen=index;
+ const names={house:"🏠 Energie & klimafreundliche Gebäude",road:"🛣️ Nachhaltiger Verkehr",green:"🌳 Grünfläche "+(index+1)};
+ document.getElementById("selection").textContent=names[type];
+ document.getElementById("description").textContent=descriptions[type];
+ renderOptions();
+}
+
+function renderOptions(){
+ const container=document.getElementById("options");
+ container.innerHTML="";
+ if(!selectedType) return;
+
+ policies[selectedType].forEach(p=>{
+  const done=selectedType==="house"
+   ?appliedHouse.includes(p.id)
+   :selectedType==="road"
+    ?appliedRoadUpgrades.has(p.id)
+    :appliedGreen[selectedGreen]===p.id;
+
+  const blockedByCarFree=selectedType==="road"&&carFreeActive&&["charging","carsharing","highway","parking","dieselbus"].includes(p.id);
+
+  const div=document.createElement("div");
+  div.className="option"+(selectedType==="green"?" drag":"");
+
+  div.innerHTML=`
+   <h4>${p.name}</h4>
+   <p>${p.desc}</p>
+   <p>💰 Projektkosten: ${p.cost.toLocaleString("de-DE")} €</p>
+   ${selectedType==="green"
+    ?`<p>↪ Ziehe mich auf Grünfläche ${selectedGreen+1}</p>`
+    :`<button ${done||money<p.cost||blockedByCarFree?"disabled":""}>${done?(selectedType==="road"&&appliedRoad!==p.id?"✓ Bereits angewendet":"✓ Bereits aktiv"):blockedByCarFree?"Durch autofreie Innenstadt gesperrt":money<p.cost?"Zu teuer":"Upgrade aktivieren"}</button>`}
+  `;
+
+  if(selectedType==="green"){
+   div.draggable=false;
+
+   div.addEventListener("pointerdown", e => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+
+    startPolicyDrag(e,p);
+   });
+
+  }else{
+   if(!blockedByCarFree){
+    div.querySelector("button").onclick=()=>applyPolicy(p);
+   }
+  }
+
+  container.appendChild(div);
+ });
+}
+
+// UPGRADES KAUFEN// ANWENDEN
+function applyEffects(p,old){
+ if(old){
+  climate+=old.co2;
+  wellbeing-=old.happy;
+ }
+ climate=Math.max(0,Math.min(100,climate-p.co2));
+ wellbeing=Math.max(0,Math.min(100,wellbeing+p.happy));
+}
+
+function applyPolicy(p){
+ if(gameFinished){document.getElementById("feedback").textContent="Die Stadt ist bereits fertiggestellt. Die Auswertung ist geöffnet.";return;}
+ if(selectedType==="house"&&appliedHouse.includes(p.id)) return;
+ if(selectedType==="road"&&appliedRoadUpgrades.has(p.id)){
+  document.getElementById("feedback").textContent="Dieses Straßen-Upgrade wurde bereits angewendet.";
+  return;
+ }
+ if(selectedType==="road"&&carFreeActive&&["charging","carsharing","highway","parking","dieselbus"].includes(p.id)){
+  document.getElementById("feedback").textContent="Bei autofreier Innenstadt sind Auto-Upgrades gesperrt.";
+  return;
+ }
+ if(money<p.cost){
+  document.getElementById("feedback").textContent="Du hast nicht genügend Geld!";
+  return;
+ }
+
+ let old=null;
+ if(selectedType==="road"&&appliedRoad){
+  old=policies.road.find(x=>x.id===appliedRoad);
+  if(old&&old.id==="carfree") old=null; // die autofreie Innenstadt wird nicht zurückgenommen
+ }
+ if(old) applyEffects({co2:0,happy:0},old);
+
+ money-=p.cost;
+ invested+=p.cost;
+ measureCount++;
+
+ if(selectedType==="house") appliedHouse.push(p.id);
+ if(selectedType==="road"){
+  appliedRoad=p.id;
+  appliedRoadUpgrades.add(p.id);
+  if(p.id==="carfree") carFreeActive=true;
+  // Straßenoptik zurücksetzen, bevor das neue Upgrade gezeichnet wird
+  road.scale.z=1;
+  road.material.color.setHex(carFreeActive?0x4c8b72:0x41494b);
+  applyEffects(p,null);
+  updateRoad();
+ }else{
+  applyEffects(p,null);
+  if(selectedType==="house") {
+   updateHouses();
+   if(p.id==="wind") addWindFarm();
+  }
+ }
+
+ document.getElementById("feedback").textContent="✓ Upgrade erfolgreich umgesetzt!";
+ updateUI();
+ renderOptions();
+}
+
+// DRAG-AND-DROP NUR FÜR GRÜNFLÄCHEN -> Der Rest per Klick/////////////
+let activeDrag = null;
+let dragPreview = null;
+
+function findGreenAtPoint(clientX, clientY) {
+    const rect = renderer.domElement.getBoundingClientRect();
+
+    mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(mouse, camera);
+
+    const hits = raycaster.intersectObjects(spaces, true);
+
+    if (!hits.length) return null;
+
+    let obj = hits[0].object;
+
+    while (obj.parent && !obj.userData.kind) {
+        obj = obj.parent;
+    }
+
+    return obj.userData.kind === "green"
+        ? obj.userData.index
+        : null;
+}
+
+function startPolicyDrag(event, policy) {
+    if (gameFinished || money < policy.cost) return;
+
+    activeDrag = {
+        policy,
+        pointerId: event.pointerId
+    };
+
+    dragPreview = document.createElement("div");
+    dragPreview.className = "drag-preview";
+    dragPreview.textContent = policy.name;
+
+    document.body.appendChild(dragPreview);
+
+    movePolicyDrag(event);
+
+    event.preventDefault();
+}
+
+function movePolicyDrag(event) {
+    if (!activeDrag || event.pointerId !== activeDrag.pointerId) return;
+
+    if (dragPreview) {
+        dragPreview.style.left = event.clientX + 12 + "px";
+        dragPreview.style.top = event.clientY + 12 + "px";
+    }
+}
+
+function endPolicyDrag(event) {
+    if (!activeDrag || event.pointerId !== activeDrag.pointerId) return;
+
+    const policy = activeDrag.policy;
+
+    const index = findGreenAtPoint(
+        event.clientX,
+        event.clientY
+    );
+
+    if (dragPreview) {
+        dragPreview.remove();
+        dragPreview = null;
+    }
+
+    activeDrag = null;
+
+    if (index === null || gameFinished) return;
+    if (money < policy.cost) return;
+    if (appliedGreen[index] === policy.id) return;
+
+    const oldId = appliedGreen[index];
+    const old = policies.green.find(p => p.id === oldId);
+
+    if (old) applyEffects({co2: 0, happy: 0}, old);
+
+    money -= policy.cost;
+    invested += policy.cost;
+    measureCount++;
+
+    applyEffects(policy, null);
+
+    appliedGreen[index] = policy.id;
+
+    drawGreen(spaces[index], policy.id);
+
+    document.getElementById("feedback").textContent =
+        "✓ Grünfläche " + (index + 1) + " wurde gestaltet!";
+
+    selectArea("green", index);
+    updateUI();
+}
+
+// Globale Pointer-Events
+document.addEventListener("pointermove", movePolicyDrag);
+
+document.addEventListener("pointerup", endPolicyDrag);
+
+document.addEventListener("pointercancel", () => {
+    if (dragPreview) {
+        dragPreview.remove();
+        dragPreview = null;
+    }
+
+    activeDrag = null;
+});
+
+// UI
+function updateUI(){
+ document.getElementById("money").textContent="💰 "+money.toLocaleString("de-DE")+" €";
+ document.getElementById("budget").textContent=money.toLocaleString("de-DE")+" €";
+ document.getElementById("measures").textContent=measureCount;
+}
+
+function restartGame(){
+ const cleanUrl=window.location.href.split("?")[0].split("#")[0];
+ window.location.replace(cleanUrl+"?restart="+Date.now());
+}
+
+function showInfo(id){
+ if(!gameFinished) return;
+ document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+ const target=document.getElementById(id);
+ if(target) target.classList.add("active");
+ document.getElementById("tabCity").classList.remove("active");
+ document.getElementById("tabEval").classList.toggle("active",id==="evaluation");
+ window.scrollTo(0,0);
+}
+
+function showPage(id){
+ if(id==="evaluation"&&!gameFinished) return;
+ document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+ document.getElementById(id).classList.add("active");
+ document.getElementById("tabCity").classList.toggle("active",id==="cityPage");
+ document.getElementById("tabEval").classList.toggle("active",id==="evaluation");
+ if(id==="cityPage") resize();
+}
+
+let canvasPointerStart=null;
+
+renderer.domElement.addEventListener("pointerdown", event=>{
+ canvasPointerStart={x:event.clientX,y:event.clientY,pointerId:event.pointerId};
+});
+
+renderer.domElement.addEventListener("pointerup", event=>{
+ if(!canvasPointerStart || canvasPointerStart.pointerId!==event.pointerId) return;
+
+ const distance=Math.hypot(
+  event.clientX-canvasPointerStart.x,
+  event.clientY-canvasPointerStart.y
+ );
+ canvasPointerStart=null;
+ if(distance>8 || gameFinished) return;
+
+ const rect=renderer.domElement.getBoundingClientRect();
+ mouse.x=((event.clientX-rect.left)/rect.width)*2-1;
+ mouse.y=-((event.clientY-rect.top)/rect.height)*2+1;
+ raycaster.setFromCamera(mouse,camera);
+
+ const hits=raycaster.intersectObjects([road,...buildings,...spaces],true);
+ if(!hits.length) return;
+
+ let object=hits[0].object;
+ while(object && !object.userData.kind) object=object.parent;
+ if(!object) return;
+
+ if(object.userData.kind==="house"){
+  selectArea("house",object.userData.index);
+ }else if(object.userData.kind==="road"){
+  selectArea("road");
+ }else if(object.userData.kind==="green"){
+  selectArea("green",object.userData.index);
+ }
+});
+
+// AUSWERTUNG
+function finishGame(){
+ if(gameFinished) return;
+ gameFinished=true;
+ document.getElementById("tabEval").disabled=false;
+ document.getElementById("tabEval").textContent="Auswertung";
+ document.getElementById("finishButton").disabled=true;
+ document.getElementById("finishButton").textContent="✓ Stadt fertiggestellt";
+ document.getElementById("returnToEvaluationButton").hidden=false;
+ document.getElementById("feedback").textContent="Deine Stadt ist abgeschlossen. Die Auswertung ist jetzt freigeschaltet. Starte das Spiel neu, um weitere Maßnahmen auszuprobieren.";
+ evaluateCity();
+}
+
+function evaluateCity(){
+ if(!gameFinished) return;
+ document.getElementById("climateScore").textContent=climate+"%";
+ document.getElementById("happyScore").textContent=wellbeing+"%";
+ document.getElementById("climateBar").style.width=climate+"%";
+ document.getElementById("happyBar").style.width=wellbeing+"%";
+ document.getElementById("climateText").textContent=climate>=75?"Deine Stadt ist bereits sehr klimafreundlich.":"Der Klimawert sollte noch verbessert werden.";
+ document.getElementById("happyText").textContent=wellbeing>=75?"Deine Einwohner haben eine hohe Lebensqualität.":"Die Lebensqualität kann noch verbessert werden.";
+ document.getElementById("buildingResult").textContent=appliedHouse.length+" Upgrades";
+ document.getElementById("roadResult").textContent=(appliedRoad?"1 Upgrade":"Noch kein Upgrade")+(carFreeActive?" · Innenstadt autofrei":"");
+ document.getElementById("greenResult").textContent=appliedGreen.filter(Boolean).length+" von 8 Flächen";
+ document.getElementById("investmentResult").textContent=invested.toLocaleString("de-DE")+" €";
+
+ const tips=[];
+ if(!appliedHouse.includes("solar")) tips.push("Installiere Solaranlagen.");
+ if(!appliedHouse.includes("insulation")) tips.push("Verbessere die Wärmedämmung.");
+  if(!appliedHouse.includes("greenpower")) tips.push("Versorge öffentliche Gebäude mit Ökostrom.");
+  if(!appliedRoad||!["bike","electric","carfree","carsharing"].includes(appliedRoad)) tips.push("Verbessere den nachhaltigen Verkehr.");
+ if(!appliedRoad||appliedRoad!=="bike") tips.push("Baue Fahrradwege.");
+ if(appliedGreen.filter(Boolean).length<4) tips.push("Gestalte weitere Grünflächen.");
+ document.getElementById("tips").textContent=tips.length?tips.join(" "):"Du hast viele nachhaltige Maßnahmen umgesetzt!";
+
+ const average=(climate+wellbeing)/2;
+ document.getElementById("finalTitle").textContent=average>=80?"🏆 Eine nachhaltige Zukunft!":average>=55?"🌱 Deine Stadt entwickelt sich!":"🏗️ Deine Stadt braucht noch Verbesserungen!";
+ document.getElementById("finalMessage").textContent="Dein Gesamtergebnis beträgt "+Math.round(average)+" von 100 Punkten.";
+ showPage("evaluation");
+}
+
+// AUTOS FAHREN (Animationen) UND RENDERING
+function animate(){
+ requestAnimationFrame(animate);
+ if(!carFreeActive){
+  traffic.forEach(t=>{
+   t.group.position.x+=t.speed;
+   if(t.speed>0&&t.group.position.x>21) t.group.position.x=-21;
+   if(t.speed<0&&t.group.position.x<-21) t.group.position.x=21;
+  });
+  extraTraffic.forEach(c=>{
+   c.position.x+=.025;
+   if(c.position.x>21) c.position.x=-21;
+  });
+  dieselBuses.forEach(b=>{
+   b.group.position.x+=b.speed;
+   if(b.speed>0&&b.group.position.x>24) b.group.position.x=-24;
+   if(b.speed<0&&b.group.position.x<-24) b.group.position.x=24;
+  });
+ }
+ bikes.forEach(b=>{
+ b.group.position.x+=b.speed;
+
+ if(b.speed>0&&b.group.position.x>21){
+  b.group.position.x=-21;
+ }
+
+ if(b.speed<0&&b.group.position.x<-21){
+  b.group.position.x=21;
+ }
+});
+ controls.update();
+ renderer.render(scene,camera);
+}
+
+function resize(){
+ const city=document.getElementById("city");
+ const w=city.clientWidth,h=city.clientHeight;
+ if(!w||!h) return;
+ camera.aspect=w/h;
+ camera.updateProjectionMatrix();
+ renderer.setSize(w,h);
+}
+
+
+window.addEventListener("resize",resize);
+
+// Initialisierung beim Start 
+updateUI();
+resize();
+animate();
+</script>
+</body>
+</html>
